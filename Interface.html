@@ -1,0 +1,308 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <style>
+    body {
+      font-family: 'Roboto', sans-serif;
+      margin: 0;
+      padding: 15px;
+      background-color: #f8f9fa;
+      color: #343a40;
+    }
+    h3 {
+      color: #007bff;
+      margin-bottom: 20px;
+      text-align: center;
+    }
+    .form-group {
+      margin-bottom: 15px;
+    }
+    label {
+      display: block;
+      margin-bottom: 5px;
+      font-weight: bold;
+    }
+    select, input[type="number"], input[type="month"] { /* Changed type='date' to type='month' */
+      width: 100%;
+      padding: 8px;
+      border: 1px solid #ced4da;
+      border-radius: 4px;
+      box-sizing: border-box;
+      background-color: #fff;
+    }
+    select[multiple] {
+      min-height: 100px;
+    }
+    button {
+      background-color: #007bff;
+      color: white;
+      padding: 10px 15px;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 16px;
+      width: 100%;
+      margin-top: 10px;
+      transition: background-color 0.3s ease;
+    }
+    button:hover {
+      background-color: #0056b3;
+    }
+    .radio-group label {
+      display: inline-block;
+      margin-right: 15px;
+      font-weight: normal;
+    }
+    .radio-group input {
+      margin-right: 5px;
+    }
+    .feedback {
+      margin-top: 20px;
+      padding: 10px;
+      border-radius: 4px;
+      text-align: center;
+    }
+    .feedback.success {
+      background-color: #d4edda;
+      color: #155724;
+      border-color: #c3e6cb;
+    }
+    .feedback.error {
+      background-color: #f8d7da;
+      color: #721c24;
+      border-color: #f5c6cb;
+    }
+    .hidden {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <h3>Análise de Balança Comercial</h3>
+
+  <div class="form-group">
+    <label>Tipo de Seleção:</label>
+    <div class="radio-group">
+      <label><input type="radio" name="selectionType" value="municipio" checked> Municípios Específicos</label>
+      <label><input type="radio" name="selectionType" value="microrregiao"> Microrregião</label>
+      <label><input type="radio" name="selectionType" value="top_n"> Top N Municípios</label>
+    </div>
+  </div>
+
+  <div id="municipioSelection" class="form-group">
+    <label for="municipios">Selecionar Municípios (até 5, Ctrl+Click):</label>
+    <select id="municipios" multiple></select>
+  </div>
+
+  <div id="microrregiaoSelection" class="form-group hidden">
+    <label for="microrregioes">Selecionar Microrregião:</label>
+    <select id="microrregioes"></select>
+  </div>
+
+  <div id="topNSelection" class="form-group hidden">
+    <div class="form-group">
+      <label for="topNCount">Quantidade Top N:</label>
+      <input type="number" id="topNCount" value="5" min="1" max="20">
+    </div>
+    <div class="form-group">
+      <label for="topNMetric">Métrica para Ranking:</label>
+      <select id="topNMetric">
+        <option value="VL_FOB_ACUM">Valor FOB Acumulado</option>
+        <option value="KG_LIQUIDO_ACUM">Peso Líquido Acumulado</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="form-group">
+    <label for="operationType">Tipo de Operação:</label>
+    <select id="operationType">
+      <option value="Exportação">Exportação</option>
+      <option value="Importação" disabled>Importação (em breve)</option>
+    </select>
+  </div>
+
+  <div class="form-group">
+    <label for="metric">Métrica para Análise:</label>
+    <select id="metric">
+      <option value="VL_FOB">Valor FOB (USD)</option>
+      <option value="KG_LIQUIDO">Peso Líquido (KG)</option>
+      <option value="VL_FOB_ACUM">Valor FOB Acumulado Anual</option>
+      <option value="KG_LIQUIDO_ACUM">Peso Líquido Acumulado Anual</option>
+    </select>
+  </div>
+
+  <div class="form-group">
+    <label for="startDate">Data Inicial (YYYY-MM):</label>
+    <input type="month" id="startDate">
+  </div>
+
+  <div class="form-group">
+    <label for="endDate">Data Final (YYYY-MM):</label>
+    <input type="month" id="endDate">
+  </div>
+
+  <div class="form-group">
+    <label for="aggregationType">Agregação Temporal:</label>
+    <select id="aggregationType">
+      <option value="Mensal">Mensal</option>
+      <option value="Trimestral">Trimestral</option>
+      <option value="A cada 4 meses">A cada 4 meses</option>
+      <option value="Anual">Anual</option>
+    </select>
+  </div>
+
+  <button id="generateChartBtn">Gerar Análise</button>
+
+  <div id="feedback" class="feedback hidden"></div>
+
+  <script>
+    const selectionTypeRadios = document.querySelectorAll('input[name="selectionType"]');
+    const municipioSelectionDiv = document.getElementById('municipioSelection');
+    const microrregiaoSelectionDiv = document.getElementById('microrregiaoSelection');
+    const topNSelectionDiv = document.getElementById('topNSelection');
+    const municipiosSelect = document.getElementById('municipios');
+    const microrregioesSelect = document.getElementById('microrregioes');
+    const generateChartBtn = document.getElementById('generateChartBtn');
+    const feedbackDiv = document.getElementById('feedback');
+
+    document.addEventListener('DOMContentLoaded', function() {
+      loadMunicipios();
+      loadRegions();
+      setDefaultDates();
+      setupSelectionTypeListeners();
+    });
+
+    function showFeedback(message, isError = false) {
+      feedbackDiv.textContent = message;
+      feedbackDiv.className = `feedback ${isError ? 'error' : 'success'}`;
+      feedbackDiv.classList.remove('hidden');
+    }
+
+    function hideFeedback() {
+      feedbackDiv.classList.add('hidden');
+    }
+
+    function setDefaultDates() {
+      const today = new Date();
+      const currentMonth = today.getMonth() + 1;
+      const currentYear = today.getFullYear();
+      const lastYear = currentYear - 1; // Default to last year for start date
+
+      document.getElementById('endDate').value = `${currentYear}-${String(currentMonth).padStart(2, '0')}`;
+      document.getElementById('startDate').value = `${lastYear}-${String(currentMonth).padStart(2, '0')}`;
+    }
+
+    function setupSelectionTypeListeners() {
+      selectionTypeRadios.forEach(radio => {
+        radio.addEventListener('change', function() {
+          municipioSelectionDiv.classList.add('hidden');
+          microrregiaoSelectionDiv.classList.add('hidden');
+          topNSelectionDiv.classList.add('hidden');
+
+          if (this.value === 'municipio') {
+            municipioSelectionDiv.classList.remove('hidden');
+          } else if (this.value === 'microrregiao') {
+            microrregiaoSelectionDiv.classList.remove('hidden');
+          } else if (this.value === 'top_n') {
+            topNSelectionDiv.classList.remove('hidden');
+          }
+        });
+      });
+    }
+
+    function loadMunicipios() {
+      google.script.run
+        .withSuccessHandler(function(jsonString) {
+          const municipios = JSON.parse(jsonString);
+          municipios.sort((a, b) => a.NO_MUN_MIN.localeCompare(b.NO_MUN_MIN)); // Ordena por nome abreviado
+          municipios.forEach(mun => {
+            const option = document.createElement('option');
+            option.value = mun.CO_MUN_GEO;
+            option.textContent = `${mun.NO_MUN_MIN} (${mun.CO_MUN_GEO})`;
+            municipiosSelect.appendChild(option);
+          });
+        })
+        .withFailureHandler(function(error) {
+          showFeedback('Erro ao carregar lista de municípios: ' + error.message, true);
+        })
+        .getMunicipiosData();
+    }
+
+    function loadRegions() {
+      google.script.run
+        .withSuccessHandler(function(jsonString) {
+          const regions = JSON.parse(jsonString);
+          // Adiciona uma opção vazia ou de instrução no início
+          const defaultOption = document.createElement('option');
+          defaultOption.value = '';
+          defaultOption.textContent = 'Selecione uma microrregião...';
+          microrregioesSelect.appendChild(defaultOption);
+
+          // Ordena as regiões por nome
+          const sortedRegionNames = Object.keys(regions).sort();
+          sortedRegionNames.forEach(regionName => {
+            const option = document.createElement('option');
+            option.value = regionName;
+            option.textContent = regionName;
+            microrregioesSelect.appendChild(option);
+          });
+        })
+        .withFailureHandler(function(error) {
+          showFeedback('Erro ao carregar lista de microrregiões: ' + error.message, true);
+        })
+        .getRegionsData();
+    }
+
+    generateChartBtn.addEventListener('click', function() {
+      hideFeedback();
+      generateChartBtn.disabled = true;
+      showFeedback('Processando sua solicitação... Aguarde.', false);
+
+      const selection = collectSelections();
+
+      google.script.run
+        .withSuccessHandler(function(response) {
+          if (response.success) {
+            showFeedback('Análise gerada com sucesso! Gráfico inserido na planilha.', false);
+          } else {
+            showFeedback('Erro: ' + response.message, true);
+          }
+          generateChartBtn.disabled = false;
+        })
+        .withFailureHandler(function(error) {
+          showFeedback('Erro no servidor: ' + error.message, true);
+          generateChartBtn.disabled = false;
+        })
+        .processSelection(selection);
+    });
+
+    function collectSelections() {
+      const selectionType = document.querySelector('input[name="selectionType"]:checked').value;
+      const selectedMunicipios = Array.from(municipiosSelect.selectedOptions).map(option => option.value);
+      const selectedRegion = microrregioesSelect.value;
+      const topNCount = document.getElementById('topNCount').value;
+      const topNMetric = document.getElementById('topNMetric').value;
+      const operationType = document.getElementById('operationType').value;
+      const metric = document.getElementById('metric').value;
+      const startDate = document.getElementById('startDate').value;
+      const endDate = document.getElementById('endDate').value;
+      const aggregationType = document.getElementById('aggregationType').value;
+
+      return {
+        selectionType,
+        selectedMunicipios: selectedMunicipios.slice(0, 5), // Limita a 5 municípios, conforme o requisito
+        selectedRegion,
+        topNCount: parseInt(topNCount),
+        topNMetric,
+        operationType,
+        metric,
+        startDate,
+        endDate,
+        aggregationType
+      };
+    }
+  </script>
+</body>
+</html>
